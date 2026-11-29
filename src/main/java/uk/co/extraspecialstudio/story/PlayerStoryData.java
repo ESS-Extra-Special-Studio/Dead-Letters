@@ -6,6 +6,7 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import uk.co.extraspecialstudio.Dead_letters;
@@ -208,17 +209,39 @@ public final class PlayerStoryData {
         root.putBoolean(FIRST_LOOTR_CHEST_DONE, true);
     }
 
+    public record PendingChestOpen(BlockPos pos, @Nullable ResourceLocation lootTable) {
+    }
+
     public static void armChestOpenInteraction(ServerPlayer player, BlockPos pos, ResourceKey<Level> dimension, long gameTime) {
+        armChestOpenInteraction(player, pos, dimension, gameTime, null);
+    }
+
+    public static void armChestOpenInteraction(
+            ServerPlayer player,
+            BlockPos pos,
+            ResourceKey<Level> dimension,
+            long gameTime,
+            @Nullable ResourceLocation lootTable
+    ) {
         CompoundTag root = getOrCreateRoot(player);
         CompoundTag pending = new CompoundTag();
         pending.putLong("pos", pos.asLong());
         pending.putString("dim", dimension.location().toString());
         pending.putLong("time", gameTime);
+        if (lootTable != null) {
+            pending.putString("lootTable", lootTable.toString());
+        }
         root.put(PENDING_CHEST_OPEN, pending);
     }
 
     @Nullable
     public static BlockPos takeChestOpenInteraction(ServerPlayer player, ResourceKey<Level> dimension, long gameTime) {
+        PendingChestOpen pending = takeChestOpenInteractionDetails(player, dimension, gameTime);
+        return pending != null ? pending.pos() : null;
+    }
+
+    @Nullable
+    public static PendingChestOpen takeChestOpenInteractionDetails(ServerPlayer player, ResourceKey<Level> dimension, long gameTime) {
         CompoundTag root = getOrCreateRoot(player);
         if (!root.contains(PENDING_CHEST_OPEN, Tag.TAG_COMPOUND)) {
             return null;
@@ -231,7 +254,11 @@ public final class PlayerStoryData {
         if (gameTime - pending.getLong("time") > 8L) {
             return null;
         }
-        return BlockPos.of(pending.getLong("pos"));
+        BlockPos pos = BlockPos.of(pending.getLong("pos"));
+        ResourceLocation lootTable = pending.contains("lootTable", Tag.TAG_STRING)
+                ? ResourceLocation.tryParse(pending.getString("lootTable"))
+                : null;
+        return new PendingChestOpen(pos, lootTable);
     }
 
     public static void resetAll(ServerPlayer player) {

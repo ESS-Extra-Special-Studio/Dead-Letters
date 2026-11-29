@@ -50,7 +50,8 @@ public final class DeadLettersDebugCommands {
 
         for (StoryDefinition story : snapshot.storiesById().values()) {
             long noteCount = snapshot.notesById().values().stream().filter(note -> note.storyId().equals(story.id())).count();
-            source.sendSuccess(() -> Component.literal("- " + story.id() + " (" + noteCount + " parts, weight " + story.weight() + ")"), false);
+            String filterSuffix = story.filters().isEmpty() ? "" : " [" + story.filters().summary() + "]";
+            source.sendSuccess(() -> Component.literal("- " + story.id() + " (" + noteCount + " parts, weight " + story.weight() + ")" + filterSuffix), false);
         }
         return 1;
     }

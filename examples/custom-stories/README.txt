@@ -14,6 +14,15 @@ story.json fields:
   "my_pack:textures/item/story_pages/my_story_page.png"
 - page_texture_lined (optional, true/false): set true if your custom page_texture uses lined-paper
   geometry (red margin + fixed horizontal rules) so text alignment uses lined metrics
+- dimensions (optional, list of dimension IDs or wildcards): restrict drops to chests opened in
+  these dimensions, e.g. ["minecraft:the_nether", "ad_astra:*"]
+- biomes (optional, list of biome IDs, wildcards, or #tags): restrict drops to chests in matching
+  biomes, e.g. ["#minecraft:is_nether", "minecraft:soul_sand_valley"]
+- loot_tables (optional, list of loot table IDs or wildcards): restrict drops to chests with matching
+  loot tables, e.g. ["minecraft:chests/nether_bridge", "minecraft:chests/bastion_*"]
+- required_stories (optional, list of story IDs): unlock this story only after the player has
+  completed all listed prerequisite stories, e.g. ["overworld_prologue"]
+  (All four filter fields are also optionally supported on individual part_N.json files.)
 
 Texture behavior summary:
 - If page_texture is set and exists in loaded resources, Dead Letters uses it.

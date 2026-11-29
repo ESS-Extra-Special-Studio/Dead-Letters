@@ -78,8 +78,28 @@ configurations {
 }
 
 dependencies {
-    implementation "uk.co.extraspecialstudio:extraspeciallib:${esl_version}"
-    implementation "uk.co.extraspecialstudio:extraspecialcore:${esc_version}"
+    def localModsDir = findProperty('localModsDir') ? file(findProperty('localModsDir')) : file('libs')
+    if (file('../ESL - 1.21.1 NeoForge').exists()) {
+        implementation "uk.co.extraspecialstudio:extraspeciallib:${esl_version}"
+    } else {
+        def eslJars = fileTree(localModsDir) { include 'extraspeciallib-*.jar' }
+        if (!eslJars.isEmpty()) {
+            implementation eslJars
+        } else {
+            implementation "uk.co.extraspecialstudio:extraspeciallib:${esl_version}"
+        }
+    }
+
+    if (file('../ESC - 1.21.1 NeoForge').exists()) {
+        implementation "uk.co.extraspecialstudio:extraspecialcore:${esc_version}"
+    } else {
+        def escJars = fileTree(localModsDir) { include 'extraspecialcore-*.jar' }
+        if (!escJars.isEmpty()) {
+            implementation escJars
+        } else {
+            implementation "uk.co.extraspecialstudio:extraspecialcore:${esc_version}"
+        }
+    }
 
     // Local jar (downloaded from Modrinth) is reliable; AzureDoom maven can time out.
     implementation files("libs/azurelib-neo-1.21.1-${azurelib_version}.jar")

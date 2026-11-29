@@ -2,22 +2,30 @@ package uk.co.extraspecialstudio.loot;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
+import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import org.jetbrains.annotations.Nullable;
 import uk.co.extraspecialstudio.Config;
 import uk.co.extraspecialstudio.item.NoteItem;
 import uk.co.extraspecialstudio.registry.ModItems;
+import uk.co.extraspecialstudio.story.LootDropContext;
 import uk.co.extraspecialstudio.story.NoteDefinition;
 import uk.co.extraspecialstudio.story.NoteSelector;
 import uk.co.extraspecialstudio.story.PlayerStoryData;
@@ -43,10 +51,26 @@ public final class LootNoteInjector {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
-        if (!(event.getLevel().getBlockState(event.getPos()).getBlock() instanceof ChestBlock)) {
+        BlockEntity blockEntity = event.getLevel().getBlockEntity(event.getPos());
+        boolean isChest = event.getLevel().getBlockState(event.getPos()).getBlock() instanceof ChestBlock;
+        boolean isRandomizable = blockEntity instanceof RandomizableContainerBlockEntity;
+        if (!isChest && !isRandomizable) {
             return;
         }
-        PlayerStoryData.armChestOpenInteraction(player, event.getPos(), event.getLevel().dimension(), event.getLevel().getGameTime());
+        ResourceLocation lootTable = null;
+        if (blockEntity instanceof RandomizableContainerBlockEntity randomizable) {
+            ResourceKey<LootTable> lootTableKey = randomizable.getLootTable();
+            if (lootTableKey != null) {
+                lootTable = lootTableKey.location();
+            }
+        }
+        PlayerStoryData.armChestOpenInteraction(
+                player,
+                event.getPos(),
+                event.getLevel().dimension(),
+                event.getLevel().getGameTime(),
+                lootTable
+        );
     }
 
     /**
@@ -72,7 +96,12 @@ public final class LootNoteInjector {
             return;
         }
 
-        String containerKey = resolveContainerKey(player, chestInventory);
+        boolean isLootr = LootrInventorySupport.isLootrSpecialChestInventory(chestInventory);
+        PlayerStoryData.PendingChestOpen pending = isLootr
+                ? null
+                : PlayerStoryData.takeChestOpenInteractionDetails(player, player.level().dimension(), player.level().getGameTime());
+        String containerKey = resolveContainerKey(player, chestInventory, isLootr, pending);
+        LootDropContext dropContext = resolveDropContext(player, chestInventory, isLootr, pending);
 
         if (Config.guaranteeStarterScrapbookFirstChest && !PlayerStoryData.isStarterScrapbookFirstChestDone(player)) {
             PlayerStoryData.markStarterScrapbookFirstChestDone(player);
@@ -99,12 +128,12 @@ public final class LootNoteInjector {
 
         if (Config.guaranteeFirstLootrChest
                 && LootrInventorySupport.isLootrModLoaded()
-                && LootrInventorySupport.isLootrSpecialChestInventory(chestInventory)
+                && isLootr
                 && !PlayerStoryData.isFirstLootrChestGuaranteeDone(player)) {
-            PlayerStoryData.markFirstLootrChestGuaranteeDone(player);
             if (remaining > 0) {
-                NoteDefinition guarantee = NoteSelector.selectEligiblePartOneExcluding(player, random, batchExcluded);
+                NoteDefinition guarantee = NoteSelector.selectEligiblePartOneExcluding(player, random, batchExcluded, dropContext);
                 if (guarantee != null) {
+                    PlayerStoryData.markFirstLootrChestGuaranteeDone(player);
                     ItemStack stack = noteStack(guarantee);
                     if (!tryPutInContainer(chestInventory, stack)) {
                         spawnDropNear(player, chestInventory, stack);
@@ -124,7 +153,7 @@ public final class LootNoteInjector {
         PlayerStoryData.markInjectedContainer(player, containerKey);
 
         while (remaining > 0) {
-            NoteDefinition selected = NoteSelector.selectNextExcluding(player, random, batchExcluded);
+            NoteDefinition selected = NoteSelector.selectNextExcluding(player, random, batchExcluded, dropContext);
             if (selected == null) {
                 break;
             }
@@ -142,16 +171,59 @@ public final class LootNoteInjector {
         }
     }
 
-    private static String resolveContainerKey(ServerPlayer player, Container chestInventory) {
-        if (LootrInventorySupport.isLootrSpecialChestInventory(chestInventory)) {
+    private static String resolveContainerKey(
+            ServerPlayer player,
+            Container chestInventory,
+            boolean isLootr,
+            @Nullable PlayerStoryData.PendingChestOpen pending
+    ) {
+        if (isLootr) {
             return LootrInventorySupport.lootrContainerKey(player, chestInventory);
         }
-        BlockPos pending = PlayerStoryData.takeChestOpenInteraction(player, player.level().dimension(), player.level().getGameTime());
         if (pending != null) {
+            BlockPos pos = pending.pos();
             String dim = player.level().dimension().location().toString();
-            return dim + "|b:" + pending.getX() + "," + pending.getY() + "," + pending.getZ();
+            return dim + "|b:" + pos.getX() + "," + pos.getY() + "," + pos.getZ();
         }
         return LootrInventorySupport.vanillaOrUnknownContainerKey(player, chestInventory);
+    }
+
+    private static LootDropContext resolveDropContext(
+            ServerPlayer player,
+            Container chestInventory,
+            boolean isLootr,
+            @Nullable PlayerStoryData.PendingChestOpen pending
+    ) {
+        BlockPos pos = null;
+        ResourceLocation lootTable = null;
+
+        if (isLootr) {
+            pos = LootrInventorySupport.resolveLootrBlockPos(chestInventory);
+            lootTable = LootrInventorySupport.resolveLootrLootTable(chestInventory);
+        } else if (pending != null) {
+            pos = pending.pos();
+            lootTable = pending.lootTable();
+        }
+
+        if (pos == null) {
+            if (chestInventory instanceof BlockEntity be) {
+                pos = be.getBlockPos();
+            } else {
+                pos = LootrInventorySupport.firstBlockPosInCompoundContainer(chestInventory);
+            }
+        }
+        if (pos == null) {
+            pos = player.blockPosition();
+        }
+
+        if (lootTable == null && chestInventory instanceof RandomizableContainer randomizable) {
+            ResourceKey<LootTable> lootTableKey = randomizable.getLootTable();
+            if (lootTableKey != null) {
+                lootTable = lootTableKey.location();
+            }
+        }
+
+        return new LootDropContext(player.serverLevel(), pos, lootTable);
     }
 
     private static ItemStack noteStack(NoteDefinition note) {

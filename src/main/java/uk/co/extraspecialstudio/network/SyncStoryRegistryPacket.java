@@ -10,6 +10,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 import uk.co.extraspecialstudio.Dead_letters;
 import uk.co.extraspecialstudio.story.NoteDefinition;
 import uk.co.extraspecialstudio.story.StoryDefinition;
+import uk.co.extraspecialstudio.story.StoryFilters;
 import uk.co.extraspecialstudio.story.StoryRegistry;
 import uk.co.extraspecialstudio.story.StoryRegistrySnapshot;
 
@@ -55,6 +56,7 @@ public record SyncStoryRegistryPacket(
                 buffer.writeBoolean(story.pageTextureLined());
             }
             buffer.writeUtf(story.source() == null ? "" : story.source());
+            writeFilters(buffer, story.filters());
         }
 
         buffer.writeVarInt(packet.notesById.size());
@@ -70,6 +72,7 @@ public record SyncStoryRegistryPacket(
                 buffer.writeUtf(line == null ? "" : line);
             }
             buffer.writeUtf(note.source() == null ? "" : note.source());
+            writeFilters(buffer, note.filters());
         }
     }
 
@@ -85,7 +88,8 @@ public record SyncStoryRegistryPacket(
             String pageTexture = buffer.readBoolean() ? buffer.readUtf() : null;
             Boolean pageTextureLined = buffer.readBoolean() ? buffer.readBoolean() : null;
             String source = buffer.readUtf();
-            stories.put(id, new StoryDefinition(id, name, maxOrder, weight, textureSlot, pageTexture, pageTextureLined, source));
+            StoryFilters filters = readFilters(buffer);
+            stories.put(id, new StoryDefinition(id, name, maxOrder, weight, textureSlot, pageTexture, pageTextureLined, source, filters));
         }
 
         int noteCount = buffer.readVarInt();
@@ -102,9 +106,48 @@ public record SyncStoryRegistryPacket(
                 body.add(buffer.readUtf());
             }
             String source = buffer.readUtf();
-            notes.put(id, new NoteDefinition(id, storyId, order, title, body, weight, source));
+            StoryFilters filters = readFilters(buffer);
+            notes.put(id, new NoteDefinition(id, storyId, order, title, body, weight, source, filters));
         }
         return new SyncStoryRegistryPacket(stories, notes);
+    }
+
+    private static void writeFilters(RegistryFriendlyByteBuf buffer, StoryFilters filters) {
+        StoryFilters f = filters == null ? StoryFilters.EMPTY : filters;
+        writeStringList(buffer, f.dimensions());
+        writeStringList(buffer, f.biomes());
+        writeStringList(buffer, f.lootTables());
+        writeStringList(buffer, f.requiredStories());
+    }
+
+    private static StoryFilters readFilters(RegistryFriendlyByteBuf buffer) {
+        List<String> dimensions = readStringList(buffer);
+        List<String> biomes = readStringList(buffer);
+        List<String> lootTables = readStringList(buffer);
+        List<String> requiredStories = readStringList(buffer);
+        if (dimensions.isEmpty() && biomes.isEmpty() && lootTables.isEmpty() && requiredStories.isEmpty()) {
+            return StoryFilters.EMPTY;
+        }
+        return new StoryFilters(dimensions, biomes, lootTables, requiredStories);
+    }
+
+    private static void writeStringList(RegistryFriendlyByteBuf buffer, List<String> list) {
+        buffer.writeVarInt(list.size());
+        for (String item : list) {
+            buffer.writeUtf(item == null ? "" : item);
+        }
+    }
+
+    private static List<String> readStringList(RegistryFriendlyByteBuf buffer) {
+        int count = buffer.readVarInt();
+        if (count <= 0) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            out.add(buffer.readUtf());
+        }
+        return out;
     }
 
     @Override

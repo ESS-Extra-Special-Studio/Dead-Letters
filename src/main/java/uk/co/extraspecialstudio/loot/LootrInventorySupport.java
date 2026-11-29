@@ -1,11 +1,14 @@
 package uk.co.extraspecialstudio.loot;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.neoforged.fml.ModList;
+import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
 import java.util.UUID;
@@ -88,7 +91,53 @@ public final class LootrInventorySupport {
         return dim + "|c:" + System.identityHashCode(container);
     }
 
-    private static BlockPos firstBlockPosInCompoundContainer(Container container) {
+    @Nullable
+    public static BlockPos resolveLootrBlockPos(Container container) {
+        if (!isLootrSpecialChestInventory(container)) {
+            return null;
+        }
+        try {
+            Object info = container.getClass().getMethod("getInfo").invoke(container);
+            if (info != null) {
+                Object posObj = info.getClass().getMethod("getInfoPos").invoke(info);
+                if (posObj instanceof BlockPos pos) {
+                    return pos;
+                }
+            }
+        } catch (ReflectiveOperationException ignored) {
+        }
+        try {
+            Object posObj = container.getClass().getMethod("getPos").invoke(container);
+            if (posObj instanceof BlockPos pos) {
+                return pos;
+            }
+        } catch (ReflectiveOperationException ignored) {
+        }
+        return null;
+    }
+
+    @Nullable
+    public static ResourceLocation resolveLootrLootTable(Container container) {
+        if (!isLootrSpecialChestInventory(container)) {
+            return null;
+        }
+        try {
+            Object info = container.getClass().getMethod("getInfo").invoke(container);
+            if (info != null) {
+                Object lootTableObj = info.getClass().getMethod("getInfoLootTable").invoke(info);
+                if (lootTableObj instanceof ResourceKey<?> key) {
+                    return key.location();
+                }
+                if (lootTableObj instanceof ResourceLocation rl) {
+                    return rl;
+                }
+            }
+        } catch (ReflectiveOperationException ignored) {
+        }
+        return null;
+    }
+
+    static BlockPos firstBlockPosInCompoundContainer(Container container) {
         String name = container.getClass().getName();
         if (!name.equals("net.minecraft.world.CompoundContainer")
                 && !name.equals("net.minecraft.world.inventory.CompoundContainer")) {

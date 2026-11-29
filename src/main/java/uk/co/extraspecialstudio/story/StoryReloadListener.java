@@ -46,6 +46,7 @@ public final class StoryReloadListener extends SimpleJsonResourceReloadListener 
             loadConfigStories(mergedStories, mergedNotes);
         }
 
+        validateFilterReferences(mergedStories, mergedNotes);
         StoryRegistry.replace(new StoryRegistrySnapshot(mergedStories, mergedNotes));
         Dead_letters.LOGGER.info("Dead Letters registry ready: {} stories, {} notes", mergedStories.size(), mergedNotes.size());
         // Dedicated-server clients need the same registry for names / reader / scrapbook.
@@ -208,7 +209,8 @@ public final class StoryReloadListener extends SimpleJsonResourceReloadListener 
         Integer textureSlot = json.has("texture_slot") ? json.get("texture_slot").getAsInt() : null;
         String pageTexture = json.has("page_texture") ? json.get("page_texture").getAsString() : null;
         Boolean pageTextureLined = json.has("page_texture_lined") ? json.get("page_texture_lined").getAsBoolean() : null;
-        return new StoryDefinition(id, name, maxOrder, weight, textureSlot, pageTexture, pageTextureLined, source);
+        StoryFilters filters = parseFilters(json);
+        return new StoryDefinition(id, name, maxOrder, weight, textureSlot, pageTexture, pageTextureLined, source, filters);
     }
 
     private NoteDefinition parseNoteDefinition(JsonObject json, String source) {
@@ -223,7 +225,8 @@ public final class StoryReloadListener extends SimpleJsonResourceReloadListener 
         String title = json.get("title").getAsString();
         int weight = json.has("weight") ? json.get("weight").getAsInt() : 1;
         List<String> body = jsonArrayToStringList(json.getAsJsonArray("body"));
-        return new NoteDefinition(id, storyId, order, title, body, weight, source);
+        StoryFilters filters = parseFilters(json);
+        return new NoteDefinition(id, storyId, order, title, body, weight, source, filters);
     }
 
     private NoteDefinition parseTxtPart(String storyId, int order, Path partFile) {
@@ -277,10 +280,73 @@ public final class StoryReloadListener extends SimpleJsonResourceReloadListener 
                         partFile, json.get("order").getAsInt(), order);
             }
             // Continuity is keyed by filename part_N — always trust the path over JSON order.
-            return new NoteDefinition(noteId, storyId, order, title, body, weight, "config:" + partFile);
+            StoryFilters filters = parseFilters(json);
+            return new NoteDefinition(noteId, storyId, order, title, body, weight, "config:" + partFile, filters);
         } catch (IOException exception) {
             Dead_letters.LOGGER.error("Failed parsing json part {}", partFile, exception);
             return null;
+        }
+    }
+
+    private StoryFilters parseFilters(JsonObject json) {
+        List<String> dimensions = parseOptionalStringList(json, "dimensions");
+        List<String> biomes = parseOptionalStringList(json, "biomes");
+        List<String> lootTables = parseOptionalStringList(json, "loot_tables");
+        List<String> requiredStories = parseOptionalStringList(json, "required_stories");
+        if (dimensions.isEmpty() && biomes.isEmpty() && lootTables.isEmpty() && requiredStories.isEmpty()) {
+            return StoryFilters.EMPTY;
+        }
+        return new StoryFilters(dimensions, biomes, lootTables, requiredStories);
+    }
+
+    private List<String> parseOptionalStringList(JsonObject json, String key) {
+        if (!json.has(key) || json.get(key).isJsonNull()) {
+            return List.of();
+        }
+        JsonElement element = json.get(key);
+        if (element.isJsonArray()) {
+            List<String> out = new ArrayList<>();
+            for (JsonElement item : element.getAsJsonArray()) {
+                if (item != null && item.isJsonPrimitive()) {
+                    String value = item.getAsString().trim();
+                    if (!value.isEmpty()) {
+                        out.add(value);
+                    }
+                }
+            }
+            return out;
+        }
+        if (element.isJsonPrimitive()) {
+            String value = element.getAsString().trim();
+            return value.isEmpty() ? List.of() : List.of(value);
+        }
+        return List.of();
+    }
+
+    private void validateFilterReferences(Map<String, StoryDefinition> stories, Map<String, NoteDefinition> notes) {
+        for (StoryDefinition story : stories.values()) {
+            for (String required : story.filters().requiredStories()) {
+                if (!stories.containsKey(required)) {
+                    Dead_letters.LOGGER.warn("Story '{}' references unknown required_stories entry '{}'", story.id(), required);
+                }
+            }
+            for (String biome : story.filters().biomes()) {
+                if (biome.startsWith("#") && ResourceLocation.tryParse(biome.substring(1)) == null) {
+                    Dead_letters.LOGGER.warn("Story '{}' has invalid biome tag '{}'", story.id(), biome);
+                }
+            }
+        }
+        for (NoteDefinition note : notes.values()) {
+            for (String required : note.filters().requiredStories()) {
+                if (!stories.containsKey(required)) {
+                    Dead_letters.LOGGER.warn("Note '{}' references unknown required_stories entry '{}'", note.id(), required);
+                }
+            }
+            for (String biome : note.filters().biomes()) {
+                if (biome.startsWith("#") && ResourceLocation.tryParse(biome.substring(1)) == null) {
+                    Dead_letters.LOGGER.warn("Note '{}' has invalid biome tag '{}'", note.id(), biome);
+                }
+            }
         }
     }
 
