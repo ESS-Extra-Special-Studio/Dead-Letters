@@ -18,6 +18,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import uk.co.extraspecialstudio.Config;
 import uk.co.extraspecialstudio.item.NoteItem;
 import uk.co.extraspecialstudio.registry.ModItems;
+import uk.co.extraspecialstudio.story.DropContext;
 import uk.co.extraspecialstudio.story.NoteDefinition;
 import uk.co.extraspecialstudio.story.NoteSelector;
 import uk.co.extraspecialstudio.story.PlayerStoryData;
@@ -72,6 +73,7 @@ public final class LootNoteInjector {
             return;
         }
 
+        DropContext dropContext = DropContext.fromChestOpen(player, chestInventory);
         String containerKey = resolveContainerKey(player, chestInventory);
 
         // Starter book: per-player flag defaults to "not done" when absent (existing saves / mod upgrade).
@@ -101,20 +103,20 @@ public final class LootNoteInjector {
         if (Config.guaranteeFirstLootrChest
                 && LootrInventorySupport.isLootrModLoaded()
                 && LootrInventorySupport.isLootrSpecialChestInventory(chestInventory)
-                && !PlayerStoryData.isFirstLootrChestGuaranteeDone(player)) {
-            PlayerStoryData.markFirstLootrChestGuaranteeDone(player);
-            if (remaining > 0) {
-                NoteDefinition guarantee = NoteSelector.selectEligiblePartOneExcluding(player, random, batchExcluded);
-                if (guarantee != null) {
-                    ItemStack stack = noteStack(guarantee);
-                    if (!tryPutInContainer(chestInventory, stack)) {
-                        spawnDropNear(player, chestInventory, stack);
-                    }
-                    PlayerStoryData.markAcquired(player, guarantee.id());
-                    batchExcluded.add(guarantee.id());
-                    remaining--;
-                    didAnything = true;
+                && !PlayerStoryData.isFirstLootrChestGuaranteeDone(player)
+                && remaining > 0) {
+            // Only consume the one-shot when a filter-eligible part-1 actually drops.
+            NoteDefinition guarantee = NoteSelector.selectEligiblePartOneExcluding(player, random, batchExcluded, dropContext);
+            if (guarantee != null) {
+                PlayerStoryData.markFirstLootrChestGuaranteeDone(player);
+                ItemStack stack = noteStack(guarantee);
+                if (!tryPutInContainer(chestInventory, stack)) {
+                    spawnDropNear(player, chestInventory, stack);
                 }
+                PlayerStoryData.markAcquired(player, guarantee.id());
+                batchExcluded.add(guarantee.id());
+                remaining--;
+                didAnything = true;
             }
         }
 
@@ -125,7 +127,7 @@ public final class LootNoteInjector {
         PlayerStoryData.markInjectedContainer(player, containerKey);
 
         while (remaining > 0) {
-            NoteDefinition selected = NoteSelector.selectNextExcluding(player, random, batchExcluded);
+            NoteDefinition selected = NoteSelector.selectNextExcluding(player, random, batchExcluded, dropContext);
             if (selected == null) {
                 break;
             }

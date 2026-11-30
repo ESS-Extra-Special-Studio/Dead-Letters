@@ -10,6 +10,18 @@ public record StoryDefinition(
         @Nullable Integer textureSlot,
         @Nullable String pageTexture,
         @Nullable Boolean pageTextureLined,
-        String source
+        String source,
+        PlacementFilters filters
 ) {
+    public StoryDefinition(
+            String id,
+            String name,
+            int maxOrder,
+            int weight,
+            @Nullable Integer textureSlot,
+            @Nullable String pageTexture,
+            @Nullable Boolean pageTextureLined,
+            String source) {
+        this(id, name, maxOrder, weight, textureSlot, pageTexture, pageTextureLined, source, PlacementFilters.EMPTY);
+    }
 }

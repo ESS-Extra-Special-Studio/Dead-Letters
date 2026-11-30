@@ -218,13 +218,12 @@ public final class PlayerStoryData {
     }
 
     @Nullable
-    public static BlockPos takeChestOpenInteraction(ServerPlayer player, ResourceKey<Level> dimension, long gameTime) {
+    public static BlockPos peekChestOpenInteraction(ServerPlayer player, ResourceKey<Level> dimension, long gameTime) {
         CompoundTag root = getOrCreateRoot(player);
         if (!root.contains(PENDING_CHEST_OPEN, Tag.TAG_COMPOUND)) {
             return null;
         }
         CompoundTag pending = root.getCompound(PENDING_CHEST_OPEN);
-        root.remove(PENDING_CHEST_OPEN);
         if (!dimension.location().toString().equals(pending.getString("dim"))) {
             return null;
         }
@@ -232,6 +231,20 @@ public final class PlayerStoryData {
             return null;
         }
         return BlockPos.of(pending.getLong("pos"));
+    }
+
+    @Nullable
+    public static BlockPos takeChestOpenInteraction(ServerPlayer player, ResourceKey<Level> dimension, long gameTime) {
+        BlockPos pos = peekChestOpenInteraction(player, dimension, gameTime);
+        if (pos != null) {
+            getOrCreateRoot(player).remove(PENDING_CHEST_OPEN);
+        } else {
+            CompoundTag root = getOrCreateRoot(player);
+            if (root.contains(PENDING_CHEST_OPEN, Tag.TAG_COMPOUND)) {
+                root.remove(PENDING_CHEST_OPEN);
+            }
+        }
+        return pos;
     }
 
     public static void resetAll(ServerPlayer player) {

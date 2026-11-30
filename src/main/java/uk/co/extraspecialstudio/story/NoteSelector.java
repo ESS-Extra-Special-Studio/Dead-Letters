@@ -18,68 +18,39 @@ public final class NoteSelector {
     }
 
     public static NoteDefinition selectNext(ServerPlayer player, RandomSource random) {
-        return selectNextExcluding(player, random, Collections.emptySet());
+        return selectNextExcluding(player, random, Collections.emptySet(), playerOnlyContext(player));
     }
 
     /**
      * Weighted pick among literal "part 1" notes the player can still receive (progression still on part 1 for that story).
      */
-    public static NoteDefinition selectEligiblePartOneExcluding(ServerPlayer player, RandomSource random, Set<String> batchExclude) {
+    public static NoteDefinition selectEligiblePartOneExcluding(
+            ServerPlayer player, RandomSource random, Set<String> batchExclude, DropContext context) {
         StoryRegistrySnapshot snapshot = StoryRegistry.snapshot();
-        List<WeightedNote> pool = buildPartOneEligiblePool(player, snapshot, batchExclude, random);
-        if (pool.isEmpty()) {
-            return null;
-        }
-        int totalWeight = 0;
-        for (WeightedNote weighted : pool) {
-            totalWeight += weighted.weight();
-        }
-        int pick = random.nextInt(totalWeight);
-        int cursor = 0;
-        for (WeightedNote weighted : pool) {
-            cursor += weighted.weight();
-            if (pick < cursor) {
-                return weighted.note();
-            }
-        }
-        return null;
+        List<WeightedNote> pool = buildPartOneEligiblePool(player, snapshot, batchExclude, random, context);
+        return pickWeighted(pool, random);
     }
 
     /**
      * Picks one weighted note, excluding ids in {@code batchExclude} (same-chest duplicate guard).
      */
-    public static NoteDefinition selectNextExcluding(ServerPlayer player, RandomSource random, Set<String> batchExclude) {
+    public static NoteDefinition selectNextExcluding(
+            ServerPlayer player, RandomSource random, Set<String> batchExclude, DropContext context) {
         StoryRegistrySnapshot snapshot = StoryRegistry.snapshot();
-        List<WeightedNote> pool = buildValidPool(player, snapshot, batchExclude, random);
-        if (pool.isEmpty()) {
-            return null;
-        }
-
-        int totalWeight = 0;
-        for (WeightedNote weighted : pool) {
-            totalWeight += weighted.weight();
-        }
-
-        int pick = random.nextInt(totalWeight);
-        int cursor = 0;
-        for (WeightedNote weighted : pool) {
-            cursor += weighted.weight();
-            if (pick < cursor) {
-                return weighted.note();
-            }
-        }
-        return null;
+        List<WeightedNote> pool = buildValidPool(player, snapshot, batchExclude, random, context);
+        return pickWeighted(pool, random);
     }
 
     public static List<WeightedNote> buildValidPool(ServerPlayer player, StoryRegistrySnapshot snapshot) {
-        return buildValidPool(player, snapshot, Collections.emptySet(), player.getRandom());
+        return buildValidPool(player, snapshot, Collections.emptySet(), player.getRandom(), playerOnlyContext(player));
     }
 
-    public static List<WeightedNote> buildValidPool(ServerPlayer player, StoryRegistrySnapshot snapshot, Set<String> batchExclude) {
-        return buildValidPool(player, snapshot, batchExclude, player.getRandom());
-    }
-
-    public static List<WeightedNote> buildValidPool(ServerPlayer player, StoryRegistrySnapshot snapshot, Set<String> batchExclude, RandomSource random) {
+    public static List<WeightedNote> buildValidPool(
+            ServerPlayer player,
+            StoryRegistrySnapshot snapshot,
+            Set<String> batchExclude,
+            RandomSource random,
+            DropContext context) {
         Set<String> discovered = PlayerStoryData.getDiscoveredSet(player);
         Set<String> acquired = PlayerStoryData.getAcquiredSet(player);
         Set<String> batch = batchExclude == null ? Collections.emptySet() : batchExclude;
@@ -104,6 +75,9 @@ public final class NoteSelector {
                         continue;
                     }
                 }
+                if (!StoryDropFilters.allows(player, story, note, context, maxPartByStory)) {
+                    continue;
+                }
                 int baseWeight = Math.max(1, story.weight()) * Math.max(1, note.weight());
                 double partDropWeight = calculatePartDropWeight(note.order(), maxOrder);
                 int weight = Math.max(1, (int) Math.round(baseWeight * partDropWeight * 100.0D));
@@ -120,7 +94,12 @@ public final class NoteSelector {
         return pool;
     }
 
-    private static List<WeightedNote> buildPartOneEligiblePool(ServerPlayer player, StoryRegistrySnapshot snapshot, Set<String> batchExclude, RandomSource random) {
+    private static List<WeightedNote> buildPartOneEligiblePool(
+            ServerPlayer player,
+            StoryRegistrySnapshot snapshot,
+            Set<String> batchExclude,
+            RandomSource random,
+            DropContext context) {
         Set<String> discovered = PlayerStoryData.getDiscoveredSet(player);
         Set<String> acquired = PlayerStoryData.getAcquiredSet(player);
         Set<String> batch = batchExclude == null ? Collections.emptySet() : batchExclude;
@@ -148,6 +127,9 @@ public final class NoteSelector {
                         continue;
                     }
                 }
+                if (!StoryDropFilters.allows(player, story, note, context, maxPartByStory)) {
+                    continue;
+                }
                 int baseWeight = Math.max(1, story.weight()) * Math.max(1, note.weight());
                 double partDropWeight = calculatePartDropWeight(note.order(), maxOrder);
                 int weight = Math.max(1, (int) Math.round(baseWeight * partDropWeight * 100.0D));
@@ -155,6 +137,33 @@ public final class NoteSelector {
             }
         }
         return restrictToSingleStoryIfConfigured(pool, random);
+    }
+
+    private static NoteDefinition pickWeighted(List<WeightedNote> pool, RandomSource random) {
+        if (pool.isEmpty()) {
+            return null;
+        }
+        int totalWeight = 0;
+        for (WeightedNote weighted : pool) {
+            totalWeight += weighted.weight();
+        }
+        int pick = random.nextInt(totalWeight);
+        int cursor = 0;
+        for (WeightedNote weighted : pool) {
+            cursor += weighted.weight();
+            if (pick < cursor) {
+                return weighted.note();
+            }
+        }
+        return null;
+    }
+
+    private static DropContext playerOnlyContext(ServerPlayer player) {
+        return new DropContext(
+                player.level().dimension().location().toString(),
+                player.blockPosition(),
+                player.level().getBiome(player.blockPosition()),
+                null);
     }
 
     /**

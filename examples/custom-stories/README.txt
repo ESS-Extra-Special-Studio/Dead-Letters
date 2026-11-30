@@ -14,6 +14,18 @@ story.json fields:
   "my_pack:textures/item/story_pages/my_story_page.png"
 - page_texture_lined (optional, true/false): set true if your custom page_texture uses lined-paper
   geometry (red margin + fixed horizontal rules) so text alignment uses lined metrics
+- dimensions (optional list): only drop in these dimensions; ids or * wildcards,
+  e.g. ["minecraft:the_nether", "ad_astra:*"]
+- biomes (optional list): biome ids, * wildcards, or #tags at the chest,
+  e.g. ["#minecraft:is_nether", "minecraft:soul_sand_valley"]
+- loot_tables (optional list): chest loot table ids; * wildcards ok, e.g. "minecraft:chests/bastion_*"
+  (with Lootr + Lootr Liaison, the table id is stamped on the chest at finalize; Lootr info is a fallback)
+- required_stories (optional list): other story ids that must be fully read first
+- required_stages (optional list): GameStages / AStages stage names (soft); if set and neither
+  mod is loaded, this story will not drop (fail closed)
+
+Omit any filter list (or use []) for unrestricted. Same filter keys may appear on part_N.json;
+a present key on a note overrides the story for that field only.
 
 Texture behavior summary:
 - If page_texture is set and exists in loaded resources, Dead Letters uses it.
@@ -34,5 +46,6 @@ Part file formats:
     "id": "my_story_01",      // optional, defaults to storyId_order
     "title": "Part title",    // optional
     "weight": 1,              // optional
-    "body": ["line 1", "line 2"]
+    "body": ["line 1", "line 2"],
+    "dimensions": ["minecraft:the_end"]   // optional note-level override
   }

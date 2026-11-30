@@ -1,4 +1,13 @@
-﻿Dead Letters 1.1.0
+﻿Dead Letters 1.1.1
+Added:
+Optional story/note placement filters: dimensions, biomes, loot_tables (with * wildcards), required_stories, required_stages (soft GameStages/AStages).
+Dimension and biome filters accept * wildcards the same way loot_tables do (e.g. ad_astra:*).
+Debug `/deadletters debug stories` lists each story's dimension filter and the player's current dimension.
+Fixed:
+Integrated singleplayer no longer strips placement filters when the story registry syncs to the client (dimension/biome/loot filters work again for loot rolls).
+First Lootr chest guarantee is only consumed when a filter-eligible part-1 note actually drops.
+
+Dead Letters 1.1.0
 Changed:
 Compatible with AzureLib 3.2.0; azurelib dependency range widened to [3.1.8,3.3).
 

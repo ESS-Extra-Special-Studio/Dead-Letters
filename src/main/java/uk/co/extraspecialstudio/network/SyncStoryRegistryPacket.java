@@ -4,12 +4,15 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkEvent;
+import org.jetbrains.annotations.Nullable;
 import uk.co.extraspecialstudio.story.NoteDefinition;
+import uk.co.extraspecialstudio.story.PlacementFilters;
 import uk.co.extraspecialstudio.story.StoryDefinition;
 import uk.co.extraspecialstudio.story.StoryRegistry;
 import uk.co.extraspecialstudio.story.StoryRegistrySnapshot;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +50,7 @@ public record SyncStoryRegistryPacket(
                 buffer.writeBoolean(story.pageTextureLined());
             }
             buffer.writeUtf(story.source() == null ? "" : story.source());
+            writeFilters(buffer, story.filters());
         }
 
         buffer.writeVarInt(packet.notesById.size());
@@ -62,6 +66,7 @@ public record SyncStoryRegistryPacket(
                 buffer.writeUtf(line == null ? "" : line);
             }
             buffer.writeUtf(note.source() == null ? "" : note.source());
+            writeNullableFilters(buffer, note.filters());
         }
     }
 
@@ -77,7 +82,8 @@ public record SyncStoryRegistryPacket(
             String pageTexture = buffer.readBoolean() ? buffer.readUtf() : null;
             Boolean pageTextureLined = buffer.readBoolean() ? buffer.readBoolean() : null;
             String source = buffer.readUtf();
-            stories.put(id, new StoryDefinition(id, name, maxOrder, weight, textureSlot, pageTexture, pageTextureLined, source));
+            PlacementFilters filters = readFilters(buffer);
+            stories.put(id, new StoryDefinition(id, name, maxOrder, weight, textureSlot, pageTexture, pageTextureLined, source, filters));
         }
 
         int noteCount = buffer.readVarInt();
@@ -94,9 +100,77 @@ public record SyncStoryRegistryPacket(
                 body.add(buffer.readUtf());
             }
             String source = buffer.readUtf();
-            notes.put(id, new NoteDefinition(id, storyId, order, title, body, weight, source));
+            PlacementFilters filters = readNullableFilters(buffer);
+            notes.put(id, new NoteDefinition(id, storyId, order, title, body, weight, source, filters));
         }
         return new SyncStoryRegistryPacket(stories, notes);
+    }
+
+    private static void writeNullableFilters(FriendlyByteBuf buffer, @Nullable PlacementFilters filters) {
+        if (filters == null) {
+            buffer.writeBoolean(false);
+            return;
+        }
+        buffer.writeBoolean(true);
+        writeFilters(buffer, filters);
+    }
+
+    @Nullable
+    private static PlacementFilters readNullableFilters(FriendlyByteBuf buffer) {
+        if (!buffer.readBoolean()) {
+            return null;
+        }
+        return readFilters(buffer);
+    }
+
+    private static void writeFilters(FriendlyByteBuf buffer, PlacementFilters filters) {
+        PlacementFilters value = filters == null ? PlacementFilters.EMPTY : filters;
+        writeStringList(buffer, value.dimensions());
+        writeStringList(buffer, value.biomes());
+        writeStringList(buffer, value.lootTables());
+        writeStringList(buffer, value.requiredStories());
+        writeStringList(buffer, value.requiredStages());
+        buffer.writeBoolean(value.hasDimensions());
+        buffer.writeBoolean(value.hasBiomes());
+        buffer.writeBoolean(value.hasLootTables());
+        buffer.writeBoolean(value.hasRequiredStories());
+        buffer.writeBoolean(value.hasRequiredStages());
+    }
+
+    private static PlacementFilters readFilters(FriendlyByteBuf buffer) {
+        List<String> dimensions = readStringList(buffer);
+        List<String> biomes = readStringList(buffer);
+        List<String> lootTables = readStringList(buffer);
+        List<String> requiredStories = readStringList(buffer);
+        List<String> requiredStages = readStringList(buffer);
+        boolean hasDimensions = buffer.readBoolean();
+        boolean hasBiomes = buffer.readBoolean();
+        boolean hasLootTables = buffer.readBoolean();
+        boolean hasRequiredStories = buffer.readBoolean();
+        boolean hasRequiredStages = buffer.readBoolean();
+        return PlacementFilters.fromNetwork(
+                dimensions, biomes, lootTables, requiredStories, requiredStages,
+                hasDimensions, hasBiomes, hasLootTables, hasRequiredStories, hasRequiredStages);
+    }
+
+    private static void writeStringList(FriendlyByteBuf buffer, List<String> values) {
+        List<String> list = values == null ? List.of() : values;
+        buffer.writeVarInt(list.size());
+        for (String value : list) {
+            buffer.writeUtf(value == null ? "" : value);
+        }
+    }
+
+    private static List<String> readStringList(FriendlyByteBuf buffer) {
+        int size = buffer.readVarInt();
+        if (size <= 0) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+            out.add(buffer.readUtf());
+        }
+        return Collections.unmodifiableList(out);
     }
 
     public static void handle(SyncStoryRegistryPacket packet, Supplier<NetworkEvent.Context> supplier) {

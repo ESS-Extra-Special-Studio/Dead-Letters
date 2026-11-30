@@ -11,6 +11,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import uk.co.extraspecialstudio.item.NoteItem;
 import uk.co.extraspecialstudio.registry.ModItems;
+import uk.co.extraspecialstudio.story.DropContext;
 import uk.co.extraspecialstudio.story.NoteDefinition;
 import uk.co.extraspecialstudio.story.NoteSelector;
 import uk.co.extraspecialstudio.story.PlayerStoryData;
@@ -50,7 +51,16 @@ public final class DeadLettersDebugCommands {
 
         for (StoryDefinition story : snapshot.storiesById().values()) {
             long noteCount = snapshot.notesById().values().stream().filter(note -> note.storyId().equals(story.id())).count();
-            source.sendSuccess(() -> Component.literal("- " + story.id() + " (" + noteCount + " parts, weight " + story.weight() + ")"), false);
+            String dims = story.filters().dimensions().isEmpty()
+                    ? "any"
+                    : String.join(",", story.filters().dimensions());
+            source.sendSuccess(() -> Component.literal(
+                    "- " + story.id() + " (" + noteCount + " parts, weight " + story.weight() + ", dims=" + dims + ")"), false);
+        }
+        ServerPlayer player = source.getPlayer();
+        if (player != null) {
+            String dim = player.level().dimension().location().toString();
+            source.sendSuccess(() -> Component.literal("Player dimension: " + dim), false);
         }
         return 1;
     }
@@ -73,7 +83,12 @@ public final class DeadLettersDebugCommands {
         RandomSource random = RandomSource.create();
 
         for (int i = 0; i < count; i++) {
-            List<NoteSelector.WeightedNote> pool = NoteSelector.buildValidPool(player, snapshot, Collections.emptySet(), random);
+            DropContext ctx = new DropContext(
+                    player.level().dimension().location().toString(),
+                    player.blockPosition(),
+                    player.level().getBiome(player.blockPosition()),
+                    null);
+            List<NoteSelector.WeightedNote> pool = NoteSelector.buildValidPool(player, snapshot, Collections.emptySet(), random, ctx);
             if (pool.isEmpty()) {
                 continue;
             }

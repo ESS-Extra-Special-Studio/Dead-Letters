@@ -206,7 +206,8 @@ public final class StoryReloadListener extends SimpleJsonResourceReloadListener 
         Integer textureSlot = json.has("texture_slot") ? json.get("texture_slot").getAsInt() : null;
         String pageTexture = json.has("page_texture") ? json.get("page_texture").getAsString() : null;
         Boolean pageTextureLined = json.has("page_texture_lined") ? json.get("page_texture_lined").getAsBoolean() : null;
-        return new StoryDefinition(id, name, maxOrder, weight, textureSlot, pageTexture, pageTextureLined, source);
+        PlacementFilters filters = PlacementFilters.parseStory(json);
+        return new StoryDefinition(id, name, maxOrder, weight, textureSlot, pageTexture, pageTextureLined, source, filters);
     }
 
     private NoteDefinition parseNoteDefinition(JsonObject json, String source) {
@@ -221,7 +222,8 @@ public final class StoryReloadListener extends SimpleJsonResourceReloadListener 
         String title = json.get("title").getAsString();
         int weight = json.has("weight") ? json.get("weight").getAsInt() : 1;
         List<String> body = jsonArrayToStringList(json.getAsJsonArray("body"));
-        return new NoteDefinition(id, storyId, order, title, body, weight, source);
+        PlacementFilters filters = PlacementFilters.parseNoteOverrides(json);
+        return new NoteDefinition(id, storyId, order, title, body, weight, source, filters);
     }
 
     private NoteDefinition parseTxtPart(String storyId, int order, Path partFile) {
@@ -274,8 +276,9 @@ public final class StoryReloadListener extends SimpleJsonResourceReloadListener 
                         "Custom part {} JSON order {} does not match filename part_{}; using filename order",
                         partFile, json.get("order").getAsInt(), order);
             }
+            PlacementFilters filters = PlacementFilters.parseNoteOverrides(json);
             // Continuity is keyed by filename part_N — always trust the path over JSON order.
-            return new NoteDefinition(noteId, storyId, order, title, body, weight, "config:" + partFile);
+            return new NoteDefinition(noteId, storyId, order, title, body, weight, "config:" + partFile, filters);
         } catch (IOException exception) {
             Dead_letters.LOGGER.error("Failed parsing json part {}", partFile, exception);
             return null;
