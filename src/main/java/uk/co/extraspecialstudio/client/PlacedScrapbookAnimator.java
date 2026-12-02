@@ -16,7 +16,10 @@ public final class PlacedScrapbookAnimator extends AzBlockAnimator<PlacedScrapbo
 
     @Override
     public void registerControllers(AzAnimationControllerContainer<PlacedScrapbookBlockEntity> container) {
-        container.add(AzAnimationController.builder(this, ScrapbookItemAnimator.CONTROLLER).build());
+        container.add(AzAnimationController.builder(this, ScrapbookItemAnimator.CONTROLLER)
+                .setTransitionLength(0)
+                .setAnimationSpeed(0.85D)
+                .build());
     }
 
     @Override

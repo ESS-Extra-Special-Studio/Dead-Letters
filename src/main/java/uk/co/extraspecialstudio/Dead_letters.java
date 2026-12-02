@@ -1,10 +1,12 @@
 package uk.co.extraspecialstudio;
 
 import com.mojang.logging.LogUtils;
+import mod.azure.azurelib.common.animation.cache.AzIdentityRegistry;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -30,11 +32,16 @@ public class Dead_letters {
         ModItems.ITEMS.register(modEventBus);
         ModCreativeTabs.CREATIVE_MODE_TABS.register(modEventBus);
         modEventBus.addListener(DeadLettersNetwork::register);
+        modEventBus.addListener(this::onCommonSetup);
         modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
         NeoForge.EVENT_BUS.addListener(this::onAddReloadListener);
         NeoForge.EVENT_BUS.addListener(this::onRegisterCommands);
         NeoForge.EVENT_BUS.register(LootNoteInjector.class);
         NeoForge.EVENT_BUS.register(ScrapbookUnlockHandler.class);
+    }
+
+    private void onCommonSetup(FMLCommonSetupEvent event) {
+        event.enqueueWork(() -> AzIdentityRegistry.register(ModItems.SCRAPBOOK.get()));
     }
 
     private void onAddReloadListener(AddReloadListenerEvent event) {

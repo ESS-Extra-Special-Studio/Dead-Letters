@@ -10,6 +10,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import uk.co.extraspecialstudio.item.NoteItem;
+import uk.co.extraspecialstudio.network.DeadLettersNetwork;
+import uk.co.extraspecialstudio.network.SyncNotebookDataPacket;
 import uk.co.extraspecialstudio.registry.ModItems;
 import uk.co.extraspecialstudio.story.DropContext;
 import uk.co.extraspecialstudio.story.NoteDefinition;
@@ -20,6 +22,7 @@ import uk.co.extraspecialstudio.story.StoryRegistry;
 import uk.co.extraspecialstudio.story.StoryRegistrySnapshot;
 
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +45,15 @@ public final class DeadLettersDebugCommands {
                                 .executes(context -> resetState(context.getSource())))
                         .then(Commands.literal("give")
                                 .then(Commands.argument("noteId", StringArgumentType.string())
-                                        .executes(context -> giveNote(context.getSource(), StringArgumentType.getString(context, "noteId")))))));
+                                        .executes(context -> giveNote(context.getSource(), StringArgumentType.getString(context, "noteId")))))
+                        .then(Commands.literal("complete")
+                                .executes(context -> completeAll(context.getSource())))
+                        .then(Commands.literal("complete_story")
+                                .then(Commands.argument("storyId", StringArgumentType.string())
+                                        .executes(context -> completeStory(context.getSource(), StringArgumentType.getString(context, "storyId")))))
+                        .then(Commands.literal("add_page")
+                                .then(Commands.argument("noteId", StringArgumentType.string())
+                                        .executes(context -> addPage(context.getSource(), StringArgumentType.getString(context, "noteId")))))));
     }
 
     private static int showStories(CommandSourceStack source) {
@@ -166,6 +177,110 @@ public final class DeadLettersDebugCommands {
         }
         PlayerStoryData.markAcquired(player, note.id());
         source.sendSuccess(() -> Component.literal("Gave note: " + note.id()), false);
+        return 1;
+    }
+
+    private static int completeAll(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) {
+            source.sendFailure(Component.literal("This command requires a player."));
+            return 0;
+        }
+
+        StoryRegistrySnapshot snapshot = StoryRegistry.snapshot();
+        PlayerStoryData.markScrapbookUnlocked(player);
+        int addedCount = 0;
+        int storyCount = 0;
+
+        for (StoryDefinition story : snapshot.storiesById().values()) {
+            storyCount++;
+            List<NoteDefinition> notes = snapshot.notesById().values().stream()
+                    .filter(note -> story.id().equals(note.storyId()))
+                    .sorted(Comparator.comparingInt(NoteDefinition::order))
+                    .toList();
+            int maxOrder = 0;
+            for (NoteDefinition note : notes) {
+                PlayerStoryData.markAcquired(player, note.id());
+                PlayerStoryData.markDiscovered(player, note.id());
+                if (PlayerStoryData.addNotebookEntry(player, note.id())) {
+                    addedCount++;
+                }
+                if (note.order() > maxOrder) {
+                    maxOrder = note.order();
+                }
+            }
+            PlayerStoryData.setProgressionLevel(player, story.id(), Math.max(1, maxOrder + 1));
+        }
+
+        DeadLettersNetwork.sendToPlayer(player, new SyncNotebookDataPacket(PlayerStoryData.getNotebookEntriesInInsertionOrder(player)));
+        int finalAdded = addedCount;
+        int finalStories = storyCount;
+        source.sendSuccess(() -> Component.literal("Completed scrapbook: " + finalStories + " stories, " + finalAdded + " new pages added."), false);
+        return 1;
+    }
+
+    private static int completeStory(CommandSourceStack source, String storyId) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) {
+            source.sendFailure(Component.literal("This command requires a player."));
+            return 0;
+        }
+
+        StoryRegistrySnapshot snapshot = StoryRegistry.snapshot();
+        if (!snapshot.storiesById().containsKey(storyId)) {
+            source.sendFailure(Component.literal("Unknown story id: " + storyId));
+            return 0;
+        }
+
+        PlayerStoryData.markScrapbookUnlocked(player);
+        List<NoteDefinition> notes = snapshot.notesById().values().stream()
+                .filter(note -> storyId.equals(note.storyId()))
+                .sorted(Comparator.comparingInt(NoteDefinition::order))
+                .toList();
+        int addedCount = 0;
+        int maxOrder = 0;
+        for (NoteDefinition note : notes) {
+            PlayerStoryData.markAcquired(player, note.id());
+            PlayerStoryData.markDiscovered(player, note.id());
+            if (PlayerStoryData.addNotebookEntry(player, note.id())) {
+                addedCount++;
+            }
+            if (note.order() > maxOrder) {
+                maxOrder = note.order();
+            }
+        }
+        PlayerStoryData.setProgressionLevel(player, storyId, Math.max(1, maxOrder + 1));
+
+        DeadLettersNetwork.sendToPlayer(player, new SyncNotebookDataPacket(PlayerStoryData.getNotebookEntriesInInsertionOrder(player)));
+        int finalAdded = addedCount;
+        source.sendSuccess(() -> Component.literal("Completed story '" + storyId + "': " + finalAdded + " new pages added."), false);
+        return 1;
+    }
+
+    private static int addPage(CommandSourceStack source, String noteId) {
+        ServerPlayer player = source.getPlayer();
+        if (player == null) {
+            source.sendFailure(Component.literal("This command requires a player."));
+            return 0;
+        }
+
+        NoteDefinition note = StoryRegistry.snapshot().notesById().get(noteId);
+        if (note == null) {
+            source.sendFailure(Component.literal("Unknown note id: " + noteId));
+            return 0;
+        }
+
+        PlayerStoryData.markScrapbookUnlocked(player);
+        PlayerStoryData.markAcquired(player, note.id());
+        PlayerStoryData.markDiscovered(player, note.id());
+        boolean added = PlayerStoryData.addNotebookEntry(player, note.id());
+        int progression = PlayerStoryData.getProgressionLevel(player, note.storyId());
+        if (note.order() == progression) {
+            PlayerStoryData.setProgressionLevel(player, note.storyId(), progression + 1);
+        }
+
+        DeadLettersNetwork.sendToPlayer(player, new SyncNotebookDataPacket(PlayerStoryData.getNotebookEntriesInInsertionOrder(player)));
+        source.sendSuccess(() -> Component.literal((added ? "Added page to scrapbook: " : "Page already in scrapbook (progression updated): ") + note.id()), false);
         return 1;
     }
 

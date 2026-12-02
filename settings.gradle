@@ -10,15 +10,19 @@ plugins {
 
 rootProject.name = 'dead-letters-1.21.1-neoforge'
 
-includeBuild('../ESL - 1.21.1 NeoForge') {
-    dependencySubstitution {
-        substitute module('uk.co.extraspecialstudio:extraspeciallib') using project(':')
+if (file('../ESL - 1.21.1 NeoForge').exists()) {
+    includeBuild('../ESL - 1.21.1 NeoForge') {
+        dependencySubstitution {
+            substitute module('uk.co.extraspecialstudio:extraspeciallib') using project(':')
+        }
     }
 }
 
-includeBuild('../ESC - 1.21.1 NeoForge') {
-    dependencySubstitution {
-        substitute module('uk.co.extraspecialstudio:extraspecialcore') using project(':')
-        substitute module('uk.co.extraspecialstudio.extraspecial:extraspecialcore') using project(':')
+if (file('../ESC - 1.21.1 NeoForge').exists()) {
+    includeBuild('../ESC - 1.21.1 NeoForge') {
+        dependencySubstitution {
+            substitute module('uk.co.extraspecialstudio:extraspecialcore') using project(':')
+            substitute module('uk.co.extraspecialstudio.extraspecial:extraspecialcore') using project(':')
+        }
     }
 }

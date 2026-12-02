@@ -11,8 +11,8 @@ import uk.co.extraspecialstudio.Dead_letters;
  * Custom stories can later pick a variant via datapack/config; until then use {@link #forStoryOrdinal(int)}.
  */
 public final class StoryPageTextures {
-    /** T-01 … T-06 on disk ({@code story_page_t01.png} …); use first five for gameplay. */
-    public static final int VARIANT_COUNT = 6;
+    /** T-01 … T-09 on disk ({@code story_page_t01.png} …). */
+    public static final int VARIANT_COUNT = 9;
     /** Parchment blit width/height in pixels (matches {@link uk.co.extraspecialstudio.client.NoteScreen} GUI scale). */
     public static final int NOTE_PAGE_TEX_W = 163;
     public static final int NOTE_PAGE_TEX_H = 216;
@@ -127,9 +127,6 @@ public final class StoryPageTextures {
         }
 
         public static ParchmentTextLayout forTexture(ResourceLocation texture, float scale) {
-            if (isLinedStoryParchment(texture)) {
-                return lined(scale);
-            }
             return new ParchmentTextLayout(CLEAN_LEFT, CLEAN_TOP, CLEAN_RIGHT, CLEAN_LINE_STEP_SCREEN);
         }
 

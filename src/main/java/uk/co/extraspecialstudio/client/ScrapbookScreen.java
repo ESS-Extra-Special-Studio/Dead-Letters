@@ -5,7 +5,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractWidget;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -42,16 +41,16 @@ public class ScrapbookScreen extends EscScreen {
     private static final int MARGIN_BOTTOM = 26;
     private static final int BOTTOM_CONTROLS_TEX = 14;
     /** Nudge index column slightly toward the spiral (texture px, scaled in screen space). */
-    private static final int INDEX_COLUMN_SHIFT_TEX = -4;
+    private static final int INDEX_COLUMN_SHIFT_TEX = 0;
     /** Extra column width for index wrapping so long titles rarely need ellipsis. */
-    private static final int INDEX_EXTRA_WIDTH_TEX = 6;
+    private static final int INDEX_EXTRA_WIDTH_TEX = 0;
 
     private static final ResourceLocation SCRAPBOOK_ARROW_LEFT = ResourceLocation.fromNamespaceAndPath(Dead_letters.MODID, "textures/gui/scrapbook_arrow_left.png");
     private static final ResourceLocation SCRAPBOOK_ARROW_RIGHT = ResourceLocation.fromNamespaceAndPath(Dead_letters.MODID, "textures/gui/scrapbook_arrow_right.png");
     /** Hit box / blit size for page arrows (texture is 20×40: normal + hover rows). */
     private static final int PAGE_ARROW_SIZE = 20;
     /** Same gap from parchment vertical edge to the nearest arrow edge on both sides. */
-    private static final int PAGE_ARROW_GAP = 12;
+    private static final int PAGE_ARROW_GAP = 2;
 
     private static final List<String> GUIDE_PAGE_ONE = List.of(
             "Dead Letters is a story collection mod.",
@@ -83,7 +82,7 @@ public class ScrapbookScreen extends EscScreen {
 
     private GuiSheetButton prevPageButton;
     private GuiSheetButton nextPageButton;
-    private Button removeNoteButton;
+    private AbstractWidget removeNoteButton;
     private final List<AbstractWidget> indexWidgets = new ArrayList<>();
 
     public ScrapbookScreen(ItemStack scrapbookStack, @Nullable PlacedScrapbookBlockEntity scrapbookBlockEntity) {
@@ -132,8 +131,8 @@ public class ScrapbookScreen extends EscScreen {
 
         EscRect page = pageBounds();
         int scaledW = page.width();
-        int btnH = 18;
-        int bottomInset = Math.max(8, (int) (6 * SCALE));
+        int btnH = 16;
+        int bottomInset = (int) (12 * SCALE);
 
         EscRect prevBounds = resolve(page, EscLayoutSpec.of(
                 EscAnchor.CENTER_LEFT, -(PAGE_ARROW_GAP + PAGE_ARROW_SIZE), 0, PAGE_ARROW_SIZE, PAGE_ARROW_SIZE));
@@ -156,12 +155,16 @@ public class ScrapbookScreen extends EscScreen {
                 Component.translatable("gui.dead_letters.scrapbook.page_next"));
 
         int removeLabelW = this.font.width("Take Note");
-        int removeW = Math.min(Math.max(110, removeLabelW + 12), scaledW - 14);
-        this.removeNoteButton = addAnchoredButton(
+        int removeW = Math.min(Math.max(100, removeLabelW + 16), scaledW - 16);
+        EscRect removeBounds = resolve(page, EscLayoutSpec.of(
+                EscAnchor.BOTTOM_CENTER, 0, -bottomInset, removeW, btnH));
+        this.removeNoteButton = new ScrapbookActionButton(
+                removeBounds.x(),
+                removeBounds.y(),
+                removeBounds.width(),
+                removeBounds.height(),
                 Component.literal("Take Note"),
-                page,
-                EscLayoutSpec.of(EscAnchor.BOTTOM_CENTER, 0, -bottomInset, removeW, btnH),
-                btn -> {
+                () -> {
                     PageData current = currentPageData();
                     if (current == null || current.noteId() == null || current.noteId().isBlank()) {
                         return;
@@ -171,6 +174,7 @@ public class ScrapbookScreen extends EscScreen {
 
         this.addRenderableWidget(this.prevPageButton);
         this.addRenderableWidget(this.nextPageButton);
+        this.addRenderableWidget(this.removeNoteButton);
         refreshIndexButtons();
         updateButtons();
     }
@@ -241,7 +245,7 @@ public class ScrapbookScreen extends EscScreen {
         if (renderedPages.size() > 1) {
             String label = (pageIndex + 1) + "/" + renderedPages.size();
             int labelW = this.font.width(label);
-            EscText.drawString(graphics, this.font, label, left + (scaledW - labelW) / 2, top + scaledH - (int) (12 * SCALE), color, false, uk.co.extraspecialstudio.extraspecial.esc.ui.EscFonts.DEFAULT);
+            graphics.drawString(this.font, label, left + (scaledW - labelW) / 2, top + scaledH + 6, 0xFFE8D8B8, true);
         }
 
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -280,7 +284,12 @@ public class ScrapbookScreen extends EscScreen {
                 .filter(note -> note != null)
                 .distinct()
                 .sorted(Comparator
-                        .comparing((NoteDefinition note) -> {
+                        .comparingInt((NoteDefinition note) -> {
+                            StoryDefinition story = snapshot.storiesById().get(note.storyId());
+                            String storyName = story != null ? story.name() : note.storyId();
+                            return leadingRomanNumeral(storyName);
+                        })
+                        .thenComparing((NoteDefinition note) -> {
                             StoryDefinition story = snapshot.storiesById().get(note.storyId());
                             return story != null ? story.name() : note.storyId();
                         }, String.CASE_INSENSITIVE_ORDER)
@@ -718,6 +727,96 @@ public class ScrapbookScreen extends EscScreen {
         @Override
         public void onClick(double mouseX, double mouseY) {
             ScrapbookScreen.this.setPage(targetPageIndex);
+        }
+
+        @Override
+        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
+            defaultButtonNarrationText(narrationElementOutput);
+        }
+    }
+
+    private static int leadingRomanNumeral(String title) {
+        if (title == null || title.isBlank()) {
+            return Integer.MAX_VALUE;
+        }
+        String trimmed = title.trim();
+        int end = 0;
+        while (end < trimmed.length()) {
+            char c = Character.toUpperCase(trimmed.charAt(end));
+            if (c == 'I' || c == 'V' || c == 'X' || c == 'L' || c == 'C' || c == 'D' || c == 'M') {
+                end++;
+            } else {
+                break;
+            }
+        }
+        if (end == 0) {
+            return Integer.MAX_VALUE;
+        }
+        int parsed = romanToInt(trimmed.substring(0, end));
+        return parsed > 0 ? parsed : Integer.MAX_VALUE;
+    }
+
+    private static int romanToInt(String s) {
+        int total = 0;
+        int prev = 0;
+        for (int i = s.length() - 1; i >= 0; i--) {
+            int val = switch (Character.toUpperCase(s.charAt(i))) {
+                case 'I' -> 1;
+                case 'V' -> 5;
+                case 'X' -> 10;
+                case 'L' -> 50;
+                case 'C' -> 100;
+                case 'D' -> 500;
+                case 'M' -> 1000;
+                default -> 0;
+            };
+            if (val == 0) {
+                return -1;
+            }
+            if (val < prev) {
+                total -= val;
+            } else {
+                total += val;
+            }
+            prev = val;
+        }
+        return total;
+    }
+
+    private final class ScrapbookActionButton extends AbstractWidget {
+        private final Runnable onPress;
+
+        ScrapbookActionButton(int x, int y, int width, int height, Component message, Runnable onPress) {
+            super(x, y, width, height, message);
+            this.onPress = onPress;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+            int x = getX();
+            int y = getY();
+            int w = getWidth();
+            int h = getHeight();
+            boolean hover = isHoveredOrFocused();
+            int fill = hover ? 0xFF523824 : 0xFF3B281A;
+            int border = hover ? 0xFFC9A575 : 0xFF8C6B3F;
+            int innerBevel = 0xFF23170F;
+            int textColor = hover ? 0xFFFFF5DC : 0xFFF3E2C0;
+
+            graphics.fill(x, y, x + w, y + h, border);
+            graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, innerBevel);
+            graphics.fill(x + 2, y + 2, x + w - 2, y + h - 2, fill);
+
+            Font f = ScrapbookScreen.this.font;
+            Component msg = getMessage();
+            int textX = x + (w - f.width(msg)) / 2;
+            int textY = y + (h - f.lineHeight) / 2 + 1;
+            graphics.drawString(f, msg, textX, textY, textColor, true);
+        }
+
+        @Override
+        public void onClick(double mouseX, double mouseY) {
+            onPress.run();
         }
 
         @Override

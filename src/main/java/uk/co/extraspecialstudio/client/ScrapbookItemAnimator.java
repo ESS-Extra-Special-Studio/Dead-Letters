@@ -12,7 +12,10 @@ public final class ScrapbookItemAnimator extends AzItemAnimator {
 
     @Override
     public void registerControllers(AzAnimationControllerContainer<ItemStack> container) {
-        container.add(AzAnimationController.builder(this, CONTROLLER).build());
+        container.add(AzAnimationController.builder(this, CONTROLLER)
+                .setTransitionLength(0)
+                .setAnimationSpeed(0.85D)
+                .build());
     }
 
     @Override
